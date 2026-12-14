@@ -173,7 +173,10 @@ end)
 
 test("every keybind in Bindings.xml has a name and runs", function()
     local c, ns = threeProfiles()
-    eq(BINDING_HEADER_KEYSTANCE, "Keystance")
+    -- Under a heading of their own in Key Bindings: with category="ADDONS" they were listed
+    -- untitled among other addons' keys (seen in Alts Forever, 2026-10-16).
+    local _, own = readFile("Bindings.xml"):gsub('<Binding name="[%w_]+" category="Keystance">', "")
+    eq(own, 8, "every keybind under Keystance")
     local list = bindings()
     eq(#list, 8)
     for _, b in ipairs(list) do

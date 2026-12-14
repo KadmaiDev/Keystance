@@ -298,18 +298,15 @@ end
 ns.On("PLAYER_LOGIN", RegisterCanvas)
 
 -- Opens the game's Options at our page (falls back to the window's Settings tab).
--- It opens a frame later: from a menu's click the menu is still closing, and opening the
--- Options window inside that did nothing in game (Alts Forever, 2026-09-28). A failure
--- is reported to the error handler (BugGrabber shows it), not hidden.
-local function OpenCategory()
-    local ok, err = pcall(Settings.OpenToCategory, category:GetID())
-    if not ok and geterrorhandler then geterrorhandler()(err) end
-end
-
+-- Straight from the player's click or command, never a frame later: the game blocks
+-- opening its Options window from a timer (ADDON_ACTION_BLOCKED on OpenSettingsPanel, seen
+-- in Alts Forever 2026-09-28 when it waited a frame, which players see as an error). A
+-- failure is reported to the error handler (BugGrabber shows it), not hidden.
 function ns.OpenOptions()
     -- Blizzard's Options window isn't opened in combat: the window's Settings tab instead.
     if category and Settings.OpenToCategory and not ns.InCombat() then
-        C_Timer.After(0, OpenCategory)
+        local ok, err = pcall(Settings.OpenToCategory, category:GetID())
+        if not ok and geterrorhandler then geterrorhandler()(err) end
         return
     end
     ns.ToggleWindow(true)

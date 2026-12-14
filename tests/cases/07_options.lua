@@ -2,10 +2,9 @@
 ---------------------------------------------------------------------------
 function optionsPanel() return KeystanceOptionsPanel end
 
--- /kst options, then the next frame (it opens a frame later).
+-- /kst options: it opens at once (the game blocks opening its Options from a timer).
 function openOptions()
     slash("options")
-    wow.runTimers()
 end
 
 test("the Options page is registered at login but built only when first shown", function()
@@ -63,10 +62,9 @@ end)
 test("the minimap menu's Settings entry opens the Options page", function()
     start(nil)
     Keystance_OnAddonCompartmentClick("Keystance", "RightButton", UIParent)
-    wow.menuItem("Settings").fn()
-    eq(wow.openedCategory, nil, "not while the menu is still closing")
-    wow.runTimers()
-    eq(wow.openedCategory, "cat:Keystance")
+    eq(wow.menuItem("Settings").fn(), nil, "a menu action returns nothing, or the menu stays open")
+    eq(wow.openedCategory, "cat:Keystance", "straight from the click: from a timer the game blocks it")
+    eq(#wow.blocked, 0, table.concat(wow.blocked, ", "))
 end)
 
 test("without the game's Settings API, /kst options opens the window's Settings tab", function()

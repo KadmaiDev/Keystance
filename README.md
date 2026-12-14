@@ -84,7 +84,7 @@ Keystance takes on the look of your UI (the default UI, EllesmereUI or ElvUI), a
 `/kst` (or `/keystance`) opens Keystance.
 
 - Profiles: `/kst save Name`, `/kst apply Name` (works in macros), `/kst undo`, `/kst restore`, `/kst profiles`, `/kst ownkeys` (give this character its own keybinds).
-- Switching: `/kst auto on|off` (rules and specs), `/kst spec 1 Name` and `/kst spec 2 Name` (the profile for your primary and secondary talent spec; `none` removes it), `/kst switcher on|off|lock` (the on-screen switcher). Key Bindings > AddOns > Keystance has keys for the next profile, each profile, and opening Keystance.
+- Switching: `/kst auto on|off` (rules and specs), `/kst spec 1 Name` and `/kst spec 2 Name` (the profile for your primary and secondary talent spec; `none` removes it), `/kst switcher on|off|lock` (the on-screen switcher). Key Bindings > Keystance has keys for the next profile, each profile, and opening Keystance.
 - Also: `/kst ranks` (new rank replacement on or off), `/kst guide`, `/kst options` (its page in Options > AddOns), `/kst minimap` (show or hide the minimap button), `/kst skin auto|classic|ellesmere|elvui`, `/kst mem` (memory use), `/kst help`.
 
 ## Performance

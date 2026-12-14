@@ -28,6 +28,27 @@ function choice(row, text)
     end
 end
 
+test("every window's X closes it in combat too (the game's own close button is refused there)", function()
+    start(nil)
+    slash("")
+    click(tabNamed("Bars")) -- the Actions panel opens beside it
+    wow.enterCombat()
+    -- The newest first, so the main window (which the guide bar and the panel belong to)
+    -- is still open when theirs are clicked.
+    local n = 0
+    for i = #wow.frames, 1, -1 do
+        local f = wow.frames[i]
+        if f.template == "UIPanelCloseButton" and f.parent:IsShown() then
+            n = n + 1
+            click(f)
+            eq(f.parent:IsShown(), false, (f.parent.name or "a window") .. " closes")
+        end
+    end
+    assert(n >= 3, "the window, its guide bar and the Actions panel, at least: " .. n)
+    eq(KeystanceFrame:IsShown(), false)
+    eq(#wow.blocked, 0, table.concat(wow.blocked, ", "))
+end)
+
 test("the window is only built when first opened", function()
     start(nil)
     eq(KeystanceFrame, nil)

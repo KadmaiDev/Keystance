@@ -147,6 +147,8 @@ end
 -- A window framed like Blizzard's own (title bar, inset, close button). Where this client
 -- lacks that template: a dialog-bordered frame with a close button of its own. Either way
 -- f.CloseButton is its X, which EllesmereUI and ElvUI restyle with the window.
+local function HideParent(self) self:GetParent():Hide() end
+
 function ns.FramedWindow(name, parent)
     parent = parent or UIParent
     local ok, f = pcall(CreateFrame, "Frame", name, parent, "BasicFrameTemplateWithInset")
@@ -165,6 +167,11 @@ function ns.FramedWindow(name, parent)
         f.CloseButton = CreateFrame("Button", nil, f, "UIPanelCloseButton")
         f.CloseButton:SetPoint("TOPRIGHT", -2, -2)
     end
+    -- The game's X hides its window through HideUIPanel, which the game refuses an addon's
+    -- window in combat ("Interface action failed because of an AddOn": in Alts Forever a
+    -- window couldn't be closed mid-fight, 2026-11-26). Ours aren't UI panels, so the X just
+    -- hides its window, in combat too.
+    f.CloseButton:SetScript("OnClick", HideParent)
     return f
 end
 

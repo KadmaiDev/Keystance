@@ -687,7 +687,6 @@ local function NameBindings()
         BindingLabel(4, slots), BindingLabel(5, slots), BindingLabel(6, slots)
 end
 ns.NameBindings = NameBindings
-BINDING_HEADER_KEYSTANCE = "Keystance"
 BINDING_NAME_KEYSTANCE_NEXT = L["Next profile"]
 BINDING_NAME_KEYSTANCE_TOGGLE = L["Open Keystance"]
 NameBindings()

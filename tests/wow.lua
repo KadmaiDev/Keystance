@@ -261,6 +261,20 @@ function M.load(files)
         local f = newObject(kind, name)
         f.template, f.parent, f.name = template, parent, name
         M.frames[#M.frames + 1] = f
+        -- The game's close button hides its window with HideUIPanel, which an addon's window
+        -- is refused in combat (Blizzard_UIParentPanelManager; measured in Alts Forever,
+        -- 2026-11-26). Blizzard's framed window comes with one.
+        if template == "UIPanelCloseButton" then
+            f.scripts.OnClick = function(self)
+                if M.combat then
+                    M.blocked[#M.blocked + 1] = "HideUIPanel"
+                    return
+                end
+                self.parent:Hide()
+            end
+        elseif template == "BasicFrameTemplateWithInset" then
+            f.CloseButton = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+        end
         return f
     end
     -- Blizzard's tab helpers: they only mark which tab is selected.
@@ -759,6 +773,13 @@ function M.load(files)
             end,
             RegisterAddOnCategory = function(cat) M.settingsCategories[#M.settingsCategories + 1] = cat end,
             OpenToCategory = function(id)
+                -- Protected: only straight from a click or a slash command, and not in
+                -- combat. From a timer the game blocks it (measured in Alts Forever,
+                -- 2026-09-28: ADDON_ACTION_BLOCKED on OpenSettingsPanel).
+                if M.inTimer or M.combat then
+                    M.blocked[#M.blocked + 1] = "OpenSettingsPanel"
+                    return
+                end
                 for _, cat in ipairs(M.settingsCategories) do
                     if cat:GetID() == id then
                         SettingsPanel:Show()
@@ -807,7 +828,7 @@ function M.load(files)
     -- Globals the addon defines; cleared so a previous load is freed.
     Keystance_OnAddonCompartmentClick, Keystance_OnAddonCompartmentEnter = nil, nil
     Keystance_OnAddonCompartmentLeave = nil
-    Keystance_Binding, BINDING_HEADER_KEYSTANCE, BINDING_NAME_KEYSTANCE_NEXT, BINDING_NAME_KEYSTANCE_TOGGLE = nil, nil, nil, nil
+    Keystance_Binding, BINDING_NAME_KEYSTANCE_NEXT, BINDING_NAME_KEYSTANCE_TOGGLE = nil, nil, nil
     for i = 1, 6 do _G["BINDING_NAME_KEYSTANCE_PROFILE" .. i] = nil end
     KeystanceMinimapButton, KeystanceFrame, KeystanceRunning = nil, nil, nil
     -- EllesmereUI's minimap tray list and regrid function, only if a test makes them.
@@ -853,7 +874,15 @@ end
 function M.runTimers()
     local waiting = M.timers
     M.timers = {}
-    for _, fn in ipairs(waiting) do fn() end
+    M.inTimer = true
+    for _, fn in ipairs(waiting) do
+        local ok, err = pcall(fn)
+        if not ok then
+            M.inTimer = false
+            error(err, 0)
+        end
+    end
+    M.inTimer = false
 end
 
 function M.enterCombat()
