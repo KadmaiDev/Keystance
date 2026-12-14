@@ -3,6 +3,8 @@
 -- to add one: what to watch for (a shield, a two-hander, an item, an equipment set) and
 -- which profile to use. An item is chosen by dropping it on the item button (from the bags
 -- or the character sheet); sets and profiles are chosen by clicking through them.
+-- Above the rules, on a client with dual spec: a button for each talent spec, stepping
+-- through the profiles to use when the player switches to it (Rules.lua).
 local ADDON, ns = ...
 if ns.disabled then return end -- another copy of Keystance is running (Core.lua)
 local L = ns.L
@@ -90,11 +92,47 @@ local function MakeRow(page, f, i)
     return row
 end
 
+-- The profile after `current` in the list, and none (nil) after the last: the spec buttons
+-- step through "no profile" too.
+local function NextOrNone(list, current)
+    if not current then return list[1] end
+    for i, v in ipairs(list) do
+        if v == current then return list[i + 1] end
+    end
+    return list[1]
+end
+
+local function SpecTooltip(self)
+    local group = self.group
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(ns.SpecName(group))
+    GameTooltip:AddLine(L["The profile Keystance applies when you switch to this talent spec: its bars, keys and gear. Click to step through your profiles; right-click for none."], 1, 1, 1, true)
+    if ns.ActiveSpecGroup() == group then
+        GameTooltip:AddLine(L["This is the spec you're using now."], 0.5, 1, 0.5, true)
+    elseif group > ns.SpecCount() then
+        GameTooltip:AddLine(L["You haven't unlocked your second spec yet. You can choose its profile already."], 0.7, 0.7, 0.7, true)
+    end
+    if not ns.AutoOn() then
+        GameTooltip:AddLine(L["Automatic switching is off, so nothing happens until you turn it on."], 1, 0.3, 0.3, true)
+    end
+    GameTooltip:Show()
+end
+
 local function Refresh(page)
     local c = ns.char
     if not c then return end
     page.auto:Refresh()
     page.ask:Refresh()
+    if page.spec then
+        local active = ns.ActiveSpecGroup()
+        for group, b in ipairs(page.spec) do
+            b:SetText((group == 1 and L["Primary: %s"] or L["Secondary: %s"]):format(ns.SpecProfile(group) or L["no profile"]))
+            -- The spec in use is lit, like the chosen one of a row of choices.
+            local text = b:GetFontString()
+            local on = group == active
+            if text then text:SetTextColor(on and 1 or 0.75, on and 0.82 or 0.75, on and 0 or 0.75) end
+        end
+    end
     -- The new rule's controls.
     -- "a set" only when there are sets to watch (the game's, or ItemRack's while it's loaded).
     local sets = SetChoices()
@@ -181,8 +219,36 @@ local function Build(page, f)
         function() ns.db.settings.askSwitch = not ns.db.settings.askSwitch or nil; ns.RefreshWindow() end, 170)
     page.ask:SetPoint("LEFT", page.auto, "RIGHT", 16, 0)
 
+    -- A profile for each talent spec. Left out on a client without dual spec, where the
+    -- rest sits where it always did.
+    local above, gap = title, -18
+    if ns.HasSpecs() then
+        local specLabel = Text(f, page, "GameFontNormal", L["When you switch talent spec, use"])
+        specLabel:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -16)
+        page.specLabel, page.spec = specLabel, {}
+        for group = 1, 2 do
+            local b = Button(f, page, "", 180, function(self, mouse)
+                local to
+                if mouse ~= "RightButton" then to = NextOrNone(ns.ProfileNames(), ns.SpecProfile(group)) end
+                local ok, why = ns.SetSpecProfile(group, to)
+                if not ok then ns.Print(why) end
+            end)
+            b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+            b.group = group
+            if group == 1 then
+                b:SetPoint("LEFT", specLabel, "RIGHT", 10, 0)
+            else
+                b:SetPoint("LEFT", page.spec[1], "RIGHT", 8, 0)
+            end
+            b:SetScript("OnEnter", SpecTooltip)
+            b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            page.spec[group] = b
+        end
+        above, gap = specLabel, -22
+    end
+
     local newLabel = Text(f, page, "GameFontNormal", L["New rule: when"])
-    newLabel:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -18)
+    newLabel:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, gap)
     page.when = ns.ChoiceRow(f, page, {
         { "shield", L["a shield"] }, { "twohand", L["a two-hander"] }, { "item", L["an item"] }, { "set", L["a set"] },
     }, function() return page.new.when end, function(value)

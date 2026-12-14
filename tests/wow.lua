@@ -20,6 +20,7 @@ local KNOWN_EVENTS = {
     ITEM_LOCK_CHANGED = true, BAG_UPDATE_DELAYED = true,
     BANKFRAME_OPENED = true, BANKFRAME_CLOSED = true,
     PLAYER_INTERACTION_MANAGER_FRAME_SHOW = true, PLAYER_INTERACTION_MANAGER_FRAME_HIDE = true,
+    ACTIVE_TALENT_GROUP_CHANGED = true, ACTIVE_COMBAT_CONFIG_CHANGED = true, PLAYER_TALENT_UPDATE = true,
 }
 
 -- Functions the client blocks for addons in combat (measured 2026-09-28 with the phase 0
@@ -84,8 +85,17 @@ function M.load(files)
         [1000] = "Band of Flesh", [1001] = "Seal of Wrynn", [1100] = "Lionheart Helm", [1101] = "Coif", [1200] = "Lucky Charm",
         [1300] = "Stompers" }
     M.sets = {}        -- { { name = "Healing", equipped = true }, ... }
+    -- Dual spec (Forever's talent window reads it this way: Blizzard_PlayerSpells, Camelot
+    -- ClassTalentsFrame). M.specGroup is the talent group in use (nil = 1, the primary) and
+    -- M.specGroups how many the character has (nil = 1: the second isn't unlocked yet).
+    -- wow.switchSpec(group) changes it as the game reports it. Not yet measured in game.
+    M.specGroup, M.specGroups = nil, nil
+    GetNumSpecGroups = function() return M.specGroups or 1 end
+    C_SpecializationInfo = {
+        GetActiveSpecGroup = function() return M.specGroup or 1 end,
+    }
 
-    wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+    wipe =function(t) for k in pairs(t) do t[k] = nil end return t end
     issecretvalue = function(v) return v == SECRET end
     M.now = nil
     time = function(t) if t then return os.time(t) end return M.now or os.time() end
@@ -849,6 +859,15 @@ end
 function M.enterCombat()
     M.combat = true
     M.fire("PLAYER_REGEN_DISABLED")
+end
+
+-- The player switches talent spec (the second one unlocked): the event carries the new
+-- group and the one before.
+function M.switchSpec(group)
+    local before = M.specGroup or 1
+    M.specGroups = 2
+    M.specGroup = group
+    M.fire("ACTIVE_TALENT_GROUP_CHANGED", group, before)
 end
 
 function M.leaveCombat()

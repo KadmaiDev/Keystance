@@ -102,7 +102,7 @@ end
 -- Fields of a character and their types (anything else is left alone).
 local CHAR_TYPES = {
     class = "string", active = "string", profiles = "table", rules = "table",
-    lastChange = "table", keySlots = "table", guide = "table", bankSeen = "table",
+    lastChange = "table", keySlots = "table", guide = "table", bankSeen = "table", specs = "table",
 }
 -- (The snapshot is never dropped, even damaged: without one, Keystance would take a new one
 -- of the setup as it is now and call it "Before Keystance".)
@@ -148,6 +148,10 @@ local function RepairChar(c)
     end
     for n, owner in pairs(c.keySlots or {}) do
         if type(n) ~= "number" or type(owner) ~= "string" then c.keySlots[n] = nil end
+    end
+    -- The profile linked to each talent spec: { [1] = name, [2] = name }.
+    for group, name in pairs(c.specs or {}) do
+        if (group ~= 1 and group ~= 2) or type(name) ~= "string" then c.specs[group] = nil end
     end
     local snap = c.snapshot
     if type(snap) == "table" then
@@ -365,7 +369,7 @@ end
 
 function commands.help()
     Print(L["by Kadmai. /kst opens Keystance. Profiles: /kst save Name | apply Name | undo | restore | profiles | ownkeys | ranks | auto on/off"])
-    Print(L["Also: /kst switcher on/off/lock | guide | options | minimap | skin | mem | help"])
+    Print(L["Also: /kst spec | switcher on/off/lock | guide | options | minimap | skin | mem | help"])
     Print(L["Or use the minimap button (right-click for options)."])
 end
 ns.ShowHelp = commands.help

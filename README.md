@@ -16,6 +16,7 @@ Save your action bars and the keys of their buttons as a profile, and apply it l
 
 - Click a profile, press its own key (set it from the profile's row), step through them with a "next profile" key, or use the profile switcher: a small bar you can place anywhere on screen. A switch you ask for in combat waits until combat ends.
 - **Rules** switch profile automatically when you equip a shield, a two-handed weapon, a particular item, or a gear set (the game's own equipment sets or ItemRack's). You can ask to be asked first. A rule that can't work (ItemRack turned off, say) shows in red and is skipped.
+- **Talent specs:** give your primary and your secondary spec a profile each (two buttons at the top of the Rules tab), and switching spec applies it: bars, keys and gear.
 
 ![The Rules tab: rules for sets, a shield and a two-hander, two ItemRack rules shown in red while ItemRack is off](media/rules.png)
 
@@ -83,7 +84,7 @@ Keystance takes on the look of your UI (the default UI, EllesmereUI or ElvUI), a
 `/kst` (or `/keystance`) opens Keystance.
 
 - Profiles: `/kst save Name`, `/kst apply Name` (works in macros), `/kst undo`, `/kst restore`, `/kst profiles`, `/kst ownkeys` (give this character its own keybinds).
-- Switching: `/kst auto on|off` (rules), `/kst switcher on|off|lock` (the on-screen switcher). Key Bindings > AddOns > Keystance has keys for the next profile, each profile, and opening Keystance.
+- Switching: `/kst auto on|off` (rules and specs), `/kst spec 1 Name` and `/kst spec 2 Name` (the profile for your primary and secondary talent spec; `none` removes it), `/kst switcher on|off|lock` (the on-screen switcher). Key Bindings > AddOns > Keystance has keys for the next profile, each profile, and opening Keystance.
 - Also: `/kst ranks` (new rank replacement on or off), `/kst guide`, `/kst options` (its page in Options > AddOns), `/kst minimap` (show or hide the minimap button), `/kst skin auto|classic|ellesmere|elvui`, `/kst mem` (memory use), `/kst help`.
 
 ## Performance

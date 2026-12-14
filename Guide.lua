@@ -19,9 +19,9 @@ local function CountProfiles(c)
 end
 
 -- True if a profile can be switched to without the window: a profile key, Next profile,
--- or a rule.
+-- a rule, or a talent spec with a profile of its own.
 local function HasSwitch(c)
-    if #c.rules > 0 or GetBindingKey("KEYSTANCE_NEXT") then return true end
+    if #c.rules > 0 or GetBindingKey("KEYSTANCE_NEXT") or ns.HasSpecLink() then return true end
     for name in pairs(c.profiles) do
         if ns.ProfileKey(name) then return true end
     end

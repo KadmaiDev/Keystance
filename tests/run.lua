@@ -61,6 +61,7 @@ CASES = {
     "30_heatmap.lua",
     "31_hand_shift.lua",
     "32_review.lua",
+    "33_spec.lua",
 }
 do
     local where = {}

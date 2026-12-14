@@ -11,11 +11,17 @@
 -- replaced. Off with /kst auto off; "Ask before switching" makes each switch a question.
 -- Gear changes Keystance makes itself (Gear.lua) are ignored, and a switch leaves the new
 -- profile's gear alone.
+--
+-- Talent specs (dual spec): each of the character's two specs can have a profile of its own
+-- (c.specs = { [1] = "Ret", [2] = "Prot" }, 1 the primary and 2 the secondary), applied when
+-- the player switches to that spec. That is the player choosing a role, so the whole
+-- profile goes on, gear included, as if they had clicked it. The same On/Off and "Ask
+-- before switching" apply.
 local ADDON, ns = ...
 if ns.disabled then return end -- another copy of Keystance is running (Core.lua)
 local L = ns.L
 
-local ipairs, type = ipairs, type
+local ipairs, pairs, pcall, type = ipairs, pairs, pcall, type
 local GetInventoryItemID, GetTime = GetInventoryItemID, GetTime
 
 local MAIN_HAND, OFF_HAND = 16, 17
@@ -165,15 +171,24 @@ local function Switch(key)
     ns.ApplyProfile(key, nil, nil, true)
 end
 
-local function AskSwitch(rule, key)
+-- Asks before a switch. `reason` starts the question ("A shield is equipped"); withGear:
+-- the profile's gear goes on too (a spec switch), else it's left alone (a gear rule).
+local function AskSwitch(reason, key, withGear)
     ns.Dialog("KEYSTANCE_SWITCH", {
         text = L["%s: switch to %s?"],
         button1 = L["Switch"],
         button2 = L["Stay"],
-        OnAccept = function(_, data) Switch(data) end,
+        OnAccept = function(_, data)
+            if data.withGear then ns.ApplyProfile(data.key) else Switch(data.key) end
+        end,
     })
+    StaticPopup_Show("KEYSTANCE_SWITCH", reason, key, { key = key, withGear = withGear })
+end
+
+-- "a shield is equipped" as the start of a sentence.
+local function Reason(rule)
     local reason = ns.RuleCondition(rule)
-    StaticPopup_Show("KEYSTANCE_SWITCH", reason:sub(1, 1):upper() .. reason:sub(2), key, key)
+    return reason:sub(1, 1):upper() .. reason:sub(2)
 end
 
 local scheduled, lastEvent, scheduledAt = false, 0, 0
@@ -200,9 +215,8 @@ Evaluate = function()
     lastWanted = want
     if not want or want == c.active then return end
     if ns.pendingProfile then return end -- the player's own queued switch comes first
-    if ns.AskFirst() then return AskSwitch(rule, want) end
-    local reason = ns.RuleCondition(rule)
-    ns.Notify(L["%s: switching to %s."]:format(reason:sub(1, 1):upper() .. reason:sub(2), want))
+    if ns.AskFirst() then return AskSwitch(Reason(rule), want) end
+    ns.Notify(L["%s: switching to %s."]:format(Reason(rule), want))
     Switch(want)
 end
 
@@ -216,6 +230,142 @@ ns.On("PLAYER_EQUIPMENT_CHANGED", GearChanged)
 ns.On("EQUIPMENT_SWAP_FINISHED", GearChanged)
 -- ItemRack swaps one item at a time; it says when a whole set is on (Gear.lua hooks it).
 ns.GearSetFinished = GearChanged
+
+---------------------------------------------------------------------------
+-- Talent specs
+---------------------------------------------------------------------------
+-- Forever has dual spec: two talent groups, the second unlocked later, read as its own
+-- talent window reads them (Blizzard_PlayerSpells, Camelot ClassTalentsFrame):
+-- C_SpecializationInfo.GetActiveSpecGroup() is 1 or 2 and GetNumSpecGroups() how many the
+-- character has. Every call is guarded: none of this has been measured in game yet.
+local SPECS = 2
+local SPEC_WAIT = 0.5 -- for the new spec's spells to be in the spellbook before bars are filled
+
+-- False on a client without dual spec (the Rules tab then leaves its buttons out).
+function ns.HasSpecs()
+    return type(C_SpecializationInfo) == "table" and type(C_SpecializationInfo.GetActiveSpecGroup) == "function"
+end
+
+-- The talent group in use (1 or 2), or nil if the game can't or won't say.
+function ns.ActiveSpecGroup()
+    if not ns.HasSpecs() then return nil end
+    local ok, group = pcall(C_SpecializationInfo.GetActiveSpecGroup)
+    if not ok or (issecretvalue and issecretvalue(group)) then return nil end
+    if group == 1 or group == 2 then return group end
+end
+
+-- How many specs the character has unlocked (1 when the game can't say).
+function ns.SpecCount()
+    if type(GetNumSpecGroups) ~= "function" then return 1 end
+    local ok, n = pcall(GetNumSpecGroups)
+    if not ok or (issecretvalue and issecretvalue(n)) or type(n) ~= "number" then return 1 end
+    return n
+end
+
+function ns.SpecName(group)
+    return group == 1 and L["Primary spec"] or L["Secondary spec"]
+end
+
+-- The profile linked to a spec, if it still exists.
+function ns.SpecProfile(group)
+    local c = Char()
+    local name = c and c.specs and c.specs[group]
+    return name and ns.FindProfile(name) or nil
+end
+
+-- Links a profile to a spec (nil: none). Returns the profile's name (true when cleared), or
+-- nil and why not.
+function ns.SetSpecProfile(group, name)
+    local c = Char()
+    if not c then return nil, L["Not logged in yet."] end
+    if group ~= 1 and group ~= 2 then return nil, L["Choose spec 1 (primary) or 2 (secondary)."] end
+    local key = true
+    if name ~= nil then
+        key = ns.FindProfile(name)
+        if not key then return nil, L["No profile called %s."]:format(tostring(name)) end
+    end
+    c.specs = c.specs or {}
+    c.specs[group] = name ~= nil and key or nil
+    ns.ProfilesChanged()
+    return key
+end
+
+-- A profile's links follow its new name, and go with it when it's deleted (Profiles.lua).
+function ns.SpecProfileRenamed(old, new)
+    local c = Char()
+    for group, name in pairs(c and c.specs or {}) do
+        if name == old then c.specs[group] = new end
+    end
+end
+
+-- True if any spec has a profile linked (the guide's "a way to switch").
+function ns.HasSpecLink()
+    for group = 1, SPECS do
+        if ns.SpecProfile(group) then return true end
+    end
+    return false
+end
+
+-- Several events can announce one switch, and none says for certain what the others will,
+-- so each only asks for a look, half a second later, at the group now in use. A switch is
+-- that group differing from the last one seen, or the game's own event naming it as new
+-- (so an early wrong reading can't hide a switch). Like the gear rules, it acts only on the
+-- change: a profile picked by hand afterwards stays until the next spec switch.
+local specSeen, specHint, specScheduled
+
+local function CheckSpec()
+    specScheduled = false
+    local hint = specHint
+    specHint = nil
+    local group = ns.ActiveSpecGroup()
+    if not group then return end
+    local changed = (specSeen ~= nil and group ~= specSeen) or hint == group
+    specSeen = group
+    if not changed then return end
+    ns.RequestRefresh("rules") -- its tooltips say which spec is in use
+    local c = Char()
+    if not (c and ns.AutoOn()) then return end
+    local want = ns.SpecProfile(group)
+    if not want or want == c.active then return end
+    if ns.pendingProfile then return end -- the player's own queued switch comes first
+    if ns.AskFirst() then return AskSwitch(ns.SpecName(group), want, true) end
+    ns.Notify(L["%s: switching to %s."]:format(ns.SpecName(group), want))
+    ns.ApplyProfile(want)
+end
+
+local function SpecEvent()
+    if specScheduled then return end
+    specScheduled = true
+    C_Timer.After(SPEC_WAIT, CheckSpec)
+end
+
+-- (new group, the one before)
+ns.On("ACTIVE_TALENT_GROUP_CHANGED", function(curr, prev)
+    if issecretvalue and (issecretvalue(curr) or issecretvalue(prev)) then return SpecEvent() end
+    if (curr == 1 or curr == 2) and curr ~= prev then specHint = curr end
+    SpecEvent()
+end)
+ns.On("ACTIVE_COMBAT_CONFIG_CHANGED", function() SpecEvent() end)
+ns.On("PLAYER_TALENT_UPDATE", function() SpecEvent() end)
+-- The spec in use at login, to tell a later change from.
+ns.On("PLAYER_ENTERING_WORLD", function()
+    if specSeen == nil then specSeen = ns.ActiveSpecGroup() end
+end)
+
+ns.AddCommand("spec", function(arg)
+    local group, name = (arg or ""):match("^(%d+)%s*(.-)%s*$")
+    group = tonumber(group)
+    if (group == 1 or group == 2) and name ~= "" then
+        local clear = name:lower() == "none"
+        local ok, why = ns.SetSpecProfile(group, not clear and name or nil)
+        if not ok then return ns.Print(why) end
+    elseif arg ~= "" then
+        return ns.Print(L["Type /kst spec 1 Name (primary) or /kst spec 2 Name (secondary); none instead of a name removes it."])
+    end
+    for g = 1, SPECS do
+        ns.Print(L["%s: %s"]:format(ns.SpecName(g), ns.SpecProfile(g) or L["no profile"]))
+    end
+end)
 
 ns.AddCommand("auto", function(arg)
     arg = (arg or ""):lower()

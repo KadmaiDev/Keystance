@@ -126,6 +126,7 @@ function ns.RenameProfile(old, new)
     for _, rule in ipairs(c.rules) do
         if rule.profile == key then rule.profile = clean end -- rules follow the rename
     end
+    ns.SpecProfileRenamed(key, clean) -- so does a talent spec's link (Rules.lua)
     ns.ProfileRenamed(key, clean) -- and its key
     ns.ProfilesChanged()
     return clean
@@ -192,6 +193,7 @@ function ns.DeleteProfile(name)
     if not key then return nil, L["No profile called %s."]:format(tostring(name)) end
     c.profiles[key] = nil
     if c.active == key then c.active = nil end
+    ns.SpecProfileRenamed(key, nil) -- a talent spec linked to it has no profile now
     ns.ProfileDeleted(key)
     ns.ProfilesChanged()
     return key
