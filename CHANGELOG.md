@@ -1,3 +1,13 @@
+## Keystance 1.1.0
+
+A profile for each talent spec, as a player asked for.
+
+- **Talent specs:** choose a profile for your primary spec and one for your secondary with the two buttons at the top of the Rules tab, and switching spec applies it: bars, keys and gear. No rules to set up. A profile you pick by hand stays until you next switch spec, and the Rules tab's On/Off and Ask before switching settings apply here too. `/kst spec 1 Name` and `/kst spec 2 Name` do the same from chat.
+- This is brand new, so if a switch misses something, Undo puts your setup back; please report what happened.
+- **Closing Keystance's windows in combat** with their X no longer relies on the game's own close button, which the game refuses in combat with an error.
+- **The Options page** opens straight from the click or command, so the game doesn't block it.
+- **Key Bindings:** Keystance's keys have their own heading instead of sitting untitled among other addons'.
+
 ## Keystance 1.0.0
 
 New on the Keyboard tab, Update saves your gear, and a full review of everything that changes your bars, keys and gear.

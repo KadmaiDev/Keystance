@@ -4,7 +4,7 @@
 
 A keybind and action bar manager for **World of Warcraft: Forever**, by **Kadmai** (author of [Alts Forever](https://www.curseforge.com/wow/addons/alts-forever)).
 
-Keep a set of bars, keybinds and gear for each role, and switch between them with one click, a key, or automatically when you equip a shield or a two-hander. A paladin can have Retribution, Protection and Holy setups, each with its own bars, keys and weapons.
+Keep a set of bars, keybinds and gear for each role, and switch between them with one click, a key, or automatically when you switch talent spec or equip a shield or a two-hander. A paladin can have Retribution, Protection and Holy setups, each with its own bars, keys and weapons.
 
 ## Profiles for each role
 
@@ -89,7 +89,7 @@ Keystance takes on the look of your UI (the default UI, EllesmereUI or ElvUI), a
 
 ## Performance
 
-Keystance does nothing while you play: no code runs every frame, windows are only built the first time you open them, and while they're closed the game's events (combat, bag and gear changes, bar and key changes) cost one check and create no garbage. It uses about 570 KB of memory with the window never opened (measured outside the game; `/kst mem` shows the real figure).
+Keystance does nothing while you play: no code runs every frame, windows are only built the first time you open them, and while they're closed the game's events (combat, bag and gear changes, bar and key changes) cost one check and create no garbage. It uses about 580 KB of memory with the window never opened (measured outside the game; `/kst mem` shows the real figure).
 
 ## Development
 
