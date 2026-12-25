@@ -69,7 +69,7 @@ end)
 -- choices are never replaced.
 local DEFAULTS = {
     skin = "auto", -- "auto" (EllesmereUI, then ElvUI, then classic), "classic", "ellesmere", "elvui"
-    layout = "auto", -- keyboard drawn: "auto" (UK for an English (UK) client, else US), "ansi", "iso"
+    layout = "auto", -- keyboard drawn: "auto" (UK for an English (UK) client, else US), "ansi", "iso", "se", "no", "dk", "pad"
 }
 
 -- UPGRADES[v] turns version v data into version v + 1 in place. Saved data is repaired,

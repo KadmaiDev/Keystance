@@ -12,44 +12,73 @@ local FROW = {
     { "ESCAPE" }, { "F1", gap = 1 }, { "F2" }, { "F3" }, { "F4" }, { "F5", gap = 0.5 }, { "F6" }, { "F7" }, { "F8" },
     { "F9", gap = 0.5 }, { "F10" }, { "F11" }, { "F12" },
 }
-local NUMBERS = {
-    { "`" }, { "1" }, { "2" }, { "3" }, { "4" }, { "5" }, { "6" }, { "7" }, { "8" }, { "9" }, { "0" }, { "-" }, { "=" },
-    { "BACKSPACE", w = 2 },
-}
+-- The keys every keyboard has, shared by all of them (each costs memory once).
+local DIGITS = { { "1" }, { "2" }, { "3" }, { "4" }, { "5" }, { "6" }, { "7" }, { "8" }, { "9" }, { "0" } }
+local TOP = { { "Q" }, { "W" }, { "E" }, { "R" }, { "T" }, { "Y" }, { "U" }, { "I" }, { "O" }, { "P" } }
+local HOME = { { "A" }, { "S" }, { "D" }, { "F" }, { "G" }, { "H" }, { "J" }, { "K" }, { "L" } }
+local LOW = { { "Z" }, { "X" }, { "C" }, { "V" }, { "B" }, { "N" }, { "M" } }
+local TAB, CAPS, BACKSPACE = { "TAB", w = 1.5 }, { "CAPSLOCK", w = 1.75 }, { "BACKSPACE", w = 2 }
+local RIGHT_SHIFT = { "SHIFT", w = 2.75, mod = true }
 local BOTTOM = {
     { "CTRL", w = 1.25, mod = true }, { "", w = 1.25 }, { "ALT", w = 1.25, mod = true }, { "SPACE", w = 6.25 },
     { "ALT", w = 1.25, mod = true }, { "", w = 1.25 }, { "", w = 1.25 }, { "CTRL", w = 1.25, mod = true },
 }
 
+-- A row: the keys before the shared ones, those, then the ones after.
+local function Row(before, shared, after)
+    local row = {}
+    for _, keys in ipairs({ before, shared, after }) do
+        for _, info in ipairs(keys) do row[#row + 1] = info end
+    end
+    return row
+end
+
+-- A European (ISO) QWERTY keyboard: Enter two rows tall, a key more by it and one by the left
+-- Shift. `keys` are the ones that differ between countries, each list left to right: `numbers`
+-- (left of 1, then the two after 0), `top` (after P), `home` (after L) and `low` (by the left
+-- Shift, then the three after M).
+local ISO_ENTER, ISO_ENTER_FOOT = { "ENTER", w = 1.5 }, { "", w = 1.25 }
+local ISO_SHIFT = { "SHIFT", w = 1.25, mod = true }
+local function Iso(name, keys)
+    local n, t, h, l = keys.numbers, keys.top, keys.home, keys.low
+    return {
+        name = name,
+        rows = {
+            FROW,
+            Row({ { n[1] } }, DIGITS, { { n[2] }, { n[3] }, BACKSPACE }),
+            Row({ TAB }, TOP, { { t[1] }, { t[2] }, ISO_ENTER }),
+            Row({ CAPS }, HOME, { { h[1] }, { h[2] }, { h[3] }, ISO_ENTER_FOOT }),
+            Row({ ISO_SHIFT, { l[1] } }, LOW, { { l[2] }, { l[3] }, { l[4] }, RIGHT_SHIFT }),
+            BOTTOM,
+        },
+    }
+end
+
 ns.LAYOUTS = {
     -- US and most of the world.
     ansi = {
-        name = L["QWERTY (US)"],
+        name = L["US keyboard"],
         rows = {
-            FROW, NUMBERS,
-            { { "TAB", w = 1.5 }, { "Q" }, { "W" }, { "E" }, { "R" }, { "T" }, { "Y" }, { "U" }, { "I" }, { "O" }, { "P" },
-                { "[" }, { "]" }, { "\\", w = 1.5 } },
-            { { "CAPSLOCK", w = 1.75 }, { "A" }, { "S" }, { "D" }, { "F" }, { "G" }, { "H" }, { "J" }, { "K" }, { "L" },
-                { ";" }, { "'" }, { "ENTER", w = 2.25 } },
-            { { "SHIFT", w = 2.25, mod = true }, { "Z" }, { "X" }, { "C" }, { "V" }, { "B" }, { "N" }, { "M" }, { "," },
-                { "." }, { "/" }, { "SHIFT", w = 2.75, mod = true } },
+            FROW,
+            Row({ { "`" } }, DIGITS, { { "-" }, { "=" }, BACKSPACE }),
+            Row({ TAB }, TOP, { { "[" }, { "]" }, { "\\", w = 1.5 } }),
+            Row({ CAPS }, HOME, { { ";" }, { "'" }, { "ENTER", w = 2.25 } }),
+            Row({ { "SHIFT", w = 2.25, mod = true } }, LOW, { { "," }, { "." }, { "/" }, RIGHT_SHIFT }),
             BOTTOM,
         },
     },
     -- UK: a # key by Enter and a \ key by the left Shift (their game names aren't verified).
-    iso = {
-        name = L["QWERTY (UK)"],
-        rows = {
-            FROW, NUMBERS,
-            { { "TAB", w = 1.5 }, { "Q" }, { "W" }, { "E" }, { "R" }, { "T" }, { "Y" }, { "U" }, { "I" }, { "O" }, { "P" },
-                { "[" }, { "]" }, { "ENTER", w = 1.5 } },
-            { { "CAPSLOCK", w = 1.75 }, { "A" }, { "S" }, { "D" }, { "F" }, { "G" }, { "H" }, { "J" }, { "K" }, { "L" },
-                { ";" }, { "'" }, { "#" }, { "", w = 1.25 } },
-            { { "SHIFT", w = 1.25, mod = true }, { "\\" }, { "Z" }, { "X" }, { "C" }, { "V" }, { "B" }, { "N" }, { "M" },
-                { "," }, { "." }, { "/" }, { "SHIFT", w = 2.75, mod = true } },
-            BOTTOM,
-        },
-    },
+    iso = Iso(L["UK keyboard"], { numbers = { "`", "-", "=" }, top = { "[", "]" }, home = { ";", "'", "#" },
+        low = { "\\", ",", ".", "/" } }),
+    -- The Nordic keyboards. The game names a key by the character it types on its own, in
+    -- capitals if it has any (KeyUI's German keyboard looks up its keys that way); these
+    -- names haven't been checked on Forever.
+    se = Iso(L["Swedish and Finnish keyboard"], { numbers = { "§", "+", "´" }, top = { "Å", "¨" },
+        home = { "Ö", "Ä", "'" }, low = { "<", ",", ".", "-" } }),
+    no = Iso(L["Norwegian keyboard"], { numbers = { "|", "+", "\\" }, top = { "Å", "¨" },
+        home = { "Ø", "Æ", "'" }, low = { "<", ",", ".", "-" } }),
+    dk = Iso(L["Danish keyboard"], { numbers = { "½", "+", "´" }, top = { "Å", "¨" },
+        home = { "Æ", "Ø", "'" }, low = { "<", ",", ".", "-" } }),
 }
 -- A game controller, drawn as a diagram: an outline of one in the middle (media/controller.tga,
 -- drawn by tools/make_controller.py in the same PAD_W x PAD_H pixels), and each button's
@@ -127,7 +156,8 @@ ns.NUMPAD_KEYS = {
 ns.MOUSE_KEYS = { "BUTTON3", "BUTTON4", "BUTTON5", "MOUSEWHEELUP", "MOUSEWHEELDOWN" }
 
 -- The layout for the setting: "auto" picks the controller while one is in use, else UK for
--- an English (UK) game client, else US.
+-- an English (UK) game client, else US. The game has no Nordic languages to tell those
+-- keyboards by, so they're picked by hand.
 function ns.LayoutKey(setting)
     if ns.LAYOUTS[setting] then return setting end
     if PadActive() then return "pad" end
@@ -145,6 +175,7 @@ local SHORT = {
     NUMPADMINUS = "N-", NUMPADPLUS = "N+", NUMPADENTER = "NEnt", NUMPADDECIMAL = "N.",
     NUMPAD0 = "N0", NUMPAD1 = "N1", NUMPAD2 = "N2", NUMPAD3 = "N3", NUMPAD4 = "N4", NUMPAD5 = "N5",
     NUMPAD6 = "N6", NUMPAD7 = "N7", NUMPAD8 = "N8", NUMPAD9 = "N9",
+    ["|"] = "||", -- left of 1 on a Norwegian keyboard: doubled, as one alone starts a colour code
 }
 function ns.KeyLabel(key)
     if SHORT[key] then return SHORT[key] end

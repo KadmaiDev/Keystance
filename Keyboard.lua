@@ -550,9 +550,11 @@ local function Build(page, f)
     layerText:SetPoint("LEFT", page.toggles[3], "RIGHT", 12, 0)
     page.layerText = layerText
     f.texts[#f.texts + 1] = layerText
-    -- The keyboard drawn: automatic (from the game's language), US or UK.
-    local row = ns.ChoiceRow(f, page, { { "auto", L["Automatic"] }, { "ansi", L["US"] }, { "iso", L["UK"] },
-        { "pad", L["Controller"] } },
+    -- The keyboard drawn: automatic (from the game's language), a country's, or a controller.
+    -- The countries are short, to fit beside the other buttons; hovering names the keyboard.
+    local function Country(key, label, width) return { key, label, width or 44, ns.LAYOUTS[key].name } end
+    local row = ns.ChoiceRow(f, page, { { "auto", L["Automatic"] }, Country("ansi", L["US"]), Country("iso", L["UK"]),
+        Country("se", L["SE/FI"], 56), Country("no", L["NO"]), Country("dk", L["DK"]), { "pad", L["Controller"] } },
         function() return ns.db.settings.layout or "auto" end,
         function(value)
             ns.db.settings.layout = value
