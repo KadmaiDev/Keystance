@@ -637,7 +637,8 @@ function M.load(files)
         end,
         PickupSpellBookItem = protect("C_SpellBook.PickupSpellBookItem", function(index)
             local s = bookItem(index)
-            if s then M.cursor = { "spell", index, "spell", s[1] } end
+            -- A group of spells comes up as itself, as on retail (not measured on Forever).
+            if s then M.cursor = s.flyout and { "flyout", s[1] } or { "spell", index, "spell", s[1] } end
         end),
     }
 

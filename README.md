@@ -72,9 +72,9 @@ Keystance takes on the look of your UI (the default UI, EllesmereUI or ElvUI), a
 
 ## Your setup is safe
 
-- Shortly after your first login with Keystance, before it has changed anything, it saves a copy of your bars and every keybind. **Restore original setup** (Profiles tab, Settings, or `/kst restore`) puts them all back.
-- **Before uninstalling Keystance, click Restore original setup.** Changes to bars and keys are kept by the game itself, so they stay after an addon is removed.
-- Every change can be undone with one click. Nothing changes in combat: changes wait until combat ends. Anything that can't be set is reported and left as it was, and so is anything Keystance couldn't put back (a mount, or one of two macros with the same name).
+- Shortly after your first login with Keystance, before it has changed anything, it saves a copy of your bars and every keybind. **Restore original setup** (Profiles tab, Settings, or `/kst restore`) puts them all back. The game keeps separate bars for each talent spec, so your second spec's bars are saved too, before Keystance first changes them.
+- **Before uninstalling Keystance, click Restore original setup** (in both specs, if you have two). Changes to bars and keys are kept by the game itself, so they stay after an addon is removed.
+- Every change can be undone with one click; a change to one spec's bars, only in that spec. Nothing changes in combat: changes wait until combat ends. Anything that can't be set is reported and left as it was, and so is anything Keystance couldn't put back (a mount, or one of two macros with the same name).
 - A profile or saved setup damaged in the saved file is refused before anything changes, and kept as it is.
 - A profile holds your bars and the keys of your bar buttons only. Movement and every other key are left alone.
 - If your keybinds are shared by all your characters, Keystance never changes them: it asks before a profile changes keys, and offers to give the character its own keybinds (nothing changes on screen, and your other characters keep theirs). Restore and Undo do that too, rather than change the shared ones.
@@ -89,7 +89,7 @@ Keystance takes on the look of your UI (the default UI, EllesmereUI or ElvUI), a
 
 ## Performance
 
-Keystance does nothing while you play: no code runs every frame, windows are only built the first time you open them, and while they're closed the game's events (combat, bag and gear changes, bar and key changes) cost one check and create no garbage. It uses about 580 KB of memory with the window never opened (measured outside the game; `/kst mem` shows the real figure).
+Keystance does nothing while you play: no code runs every frame, windows are only built the first time you open them, and while they're closed the game's events (combat, bag and gear changes, bar and key changes) cost one check and create no garbage. It uses about 590 KB of memory with the window never opened (measured outside the game; `/kst mem` shows the real figure).
 
 ## Development
 

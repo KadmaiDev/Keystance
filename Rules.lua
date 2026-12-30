@@ -317,6 +317,23 @@ end
 -- both specs'). ns.activeGroup is the spec it was put on; at login, the one in use.
 local specSeen, specHint, specScheduled
 
+-- Applies the profile of the spec now in use. The first time, that spec's own bars are saved
+-- before anything changes them (Snapshot.lua), so it waits for the game to have loaded them.
+local LOAD_WAIT, LOAD_TRIES = 2, 3
+local function ApplySpecProfile(tries)
+    local group, c = ns.ActiveSpecGroup(), Char()
+    if group ~= specSeen or not (c and ns.AutoOn()) then return end
+    local want = ns.SpecProfile(group)
+    if not want or (want == c.active and ns.activeGroup == group) then return end
+    if ns.pendingProfile then return end -- the player's own queued switch comes first
+    if not ns.TakeSnapshot() and tries < LOAD_TRIES then
+        return C_Timer.After(LOAD_WAIT, function() ApplySpecProfile(tries + 1) end)
+    end
+    if ns.AskFirst() then return AskSwitch(ns.SpecName(group), want, true) end
+    ns.Notify(L["%s: switching to %s."]:format(ns.SpecName(group), want))
+    ns.ApplyProfile(want)
+end
+
 local function CheckSpec()
     specScheduled = false
     local hint = specHint
@@ -326,15 +343,8 @@ local function CheckSpec()
     local changed = (specSeen ~= nil and group ~= specSeen) or hint == group
     specSeen = group
     if not changed then return end
-    ns.RequestRefresh("rules") -- its tooltips say which spec is in use
-    local c = Char()
-    if not (c and ns.AutoOn()) then return end
-    local want = ns.SpecProfile(group)
-    if not want or (want == c.active and ns.activeGroup == group) then return end
-    if ns.pendingProfile then return end -- the player's own queued switch comes first
-    if ns.AskFirst() then return AskSwitch(ns.SpecName(group), want, true) end
-    ns.Notify(L["%s: switching to %s."]:format(ns.SpecName(group), want))
-    ns.ApplyProfile(want)
+    ns.ProfilesChanged() -- the Rules tab says which spec is in use; Undo belongs to one
+    ApplySpecProfile(1)
 end
 
 local function SpecEvent()

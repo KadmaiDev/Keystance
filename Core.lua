@@ -104,7 +104,7 @@ local CHAR_TYPES = {
     class = "string", active = "string", profiles = "table", rules = "table",
     lastChange = "table", keySlots = "table", guide = "table", bankSeen = "table", specs = "table",
 }
--- (The snapshot is never dropped, even damaged: without one, Keystance would take a new one
+-- (The snapshots are never dropped, even damaged: without one, Keystance would take a new one
 -- of the setup as it is now and call it "Before Keystance".)
 
 -- Fields of a profile besides its slots and keys (checked when applied).
@@ -156,8 +156,14 @@ local function RepairChar(c)
     local snap = c.snapshot
     if type(snap) == "table" then
         -- Only the description shown in Settings; the snapshot itself is checked when restored.
-        for _, field in ipairs({ "at", "nSlots", "nBinds" }) do
+        for _, field in ipairs({ "at", "nSlots", "nBinds", "group" }) do
             if snap[field] ~= nil and type(snap[field]) ~= "number" then snap[field] = nil end
+        end
+    end
+    -- The other talent spec's bars from before Keystance (Snapshot.lua): the same.
+    for _, own in pairs(type(c.specSnapshots) == "table" and c.specSnapshots or {}) do
+        for _, field in ipairs({ "at", "nSlots" }) do
+            if type(own) == "table" and own[field] ~= nil and type(own[field]) ~= "number" then own[field] = nil end
         end
     end
 end

@@ -121,7 +121,7 @@ test("a spell group (flyout) is picked up from the spellbook", function()
     panelLogin()
     openPanel()
     click(rowNamed("Blessings"))
-    eq(wow.cursor[1], "spell")
+    eq(wow.cursor[1], "flyout"); eq(wow.cursor[2], 264)
 end)
 
 test("Shift-click links the spell in chat", function()

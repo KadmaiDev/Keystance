@@ -241,12 +241,14 @@ end
 -- The undo record for a change from `before`: what it touched, with how things were.
 -- `extra` adds what else it changed: gear (the gear it replaced), homes (where items it put
 -- into empty slots came from), profileBinds (profiles' saved keys before), keySlots (which
--- profile each Profile N keybind belonged to before: { [n] = name or false }).
+-- profile each Profile N keybind belonged to before: { [n] = name or false }). `group` is the
+-- talent spec it was made in: each has its own bars.
 local function Record(before, label, extra)
     extra = extra or {}
     local slots, keys = Touched(before, extra.written)
     return { state = before, only = slots, keys = keys, gear = extra.gear, homes = extra.homes,
-        profileBinds = extra.profileBinds, keySlots = extra.keySlots, label = label, at = time() }
+        profileBinds = extra.profileBinds, keySlots = extra.keySlots, label = label, at = time(),
+        group = ns.ActiveSpecGroup() }
 end
 
 -- Applies a state now, recording the setup before it for Undo. `done` is said afterwards
@@ -286,10 +288,19 @@ function ns.RecordChange(before, label, extra)
     if ns.StatusStale then ns.StatusStale() end -- the strip's Undo follows
 end
 
+-- True if the change was to the bars of the talent spec not in use: undone here, it would
+-- put that spec's bars over this one's. (A change to keys alone can be undone in either.)
+local function OtherSpec(last)
+    local group = ns.ActiveSpecGroup()
+    if not (group and last.group) or last.group == group then return false end
+    return last.only == nil or next(last.only) ~= nil
+end
+
 -- What the Undo button would undo ("applying Prot"), or nil.
 function ns.UndoLabel()
     local c = Char()
-    return c and c.lastChange and c.lastChange.label
+    local last = c and c.lastChange
+    return last and not OtherSpec(last) and last.label or nil
 end
 
 -- True if applying the profile would change keys shared by every character.
@@ -432,7 +443,9 @@ end
 -- { [name] = binds }, keySlots = { [n] = name or false } } (all but state optional).
 -- Else false and what's damaged.
 local function CheckRecord(last)
-    if type(last) ~= "table" then return false, L["its record"] end
+    if type(last) ~= "table" or (last.group ~= nil and type(last.group) ~= "number") then
+        return false, L["its record"]
+    end
     local ok, why = ns.CheckState(last.state, true)
     if not ok then return false, why end
     local function Set(t, keyType)
@@ -479,7 +492,10 @@ function ns.Undo()
         if not last then return end
         -- Everything that could stop it is checked before anything changes (gear, profiles).
         local ok, why = CheckRecord(last)
-        if ok then
+        if ok and OtherSpec(last) then
+            return Print(L["Nothing undone: %s was in your other talent spec, which has its own bars. Switch to it to undo that."]
+                :format(tostring(last.label)))
+        elseif ok then
             ok, why = ns.CanChange(last.state, true)
         else
             why = L["the saved setup is damaged (%s), so it was left alone"]:format(why)
@@ -648,14 +664,19 @@ function ns.AskShiftHand(dir)
     StaticPopup_Show("KEYSTANCE_SHIFT_HAND", text, nil, { layout = layoutKey, dir = dir })
 end
 
--- Puts back the bars and every key as they were before Keystance (undoable).
-function ns.RestoreOriginal()
+-- Puts back the bars and every key as they were before Keystance (undoable): the bars of the
+-- talent spec in use. `specCopy`: see ns.OriginalSetup.
+function ns.RestoreOriginal(specCopy)
     local c = Char()
     if not (c and c.snapshot) then return Print(L["Your original setup hasn't been saved yet."]) end
     ns.pendingProfile = nil -- Restore takes the queue's place
     local now = ns.OutOfCombat("apply", function()
+        -- This spec's own bars are saved by now, if Keystance never changed them.
+        if not ns.TakeSnapshot() then
+            return Print(L["Nothing changed: %s."]:format(L["your bars and keys haven't loaded yet; try again in a moment"]))
+        end
         -- The account's shared keys are never written: the character gets its own first.
-        Change(c.snapshot, { scope = "all", ownKeys = true }, L["Your original setup is back"],
+        Change(ns.OriginalSetup(specCopy), { scope = "all", ownKeys = true }, L["Your original setup is back"],
             L["restoring your original setup"], function() c.active = nil end)
     end)
     if not now then Notify(L["Your original setup will come back when combat ends."]) end
@@ -927,14 +948,32 @@ end
 function ns.ConfirmRestore()
     local c = Char()
     if not (c and c.snapshot) then return Print(L["Your original setup hasn't been saved yet."]) end
+    ns.TakeSnapshot() -- the bars of the spec in use too, if they aren't saved yet
+    local function Saved(setup)
+        return type(setup) == "table" and type(setup.at) == "number" and date("%d %b %Y", setup.at) or "?"
+    end
+    local setup, sure = ns.OriginalSetup()
+    local text = L["Put your bars and every keybind back as they were before Keystance (saved %s)?\n\nYou can undo this."]:format(Saved(setup))
+    -- Saved before Keystance kept the two specs' bars apart: it can't tell whose these are, so
+    -- the bars it has saved for this spec since are offered too.
+    local own = not sure and ns.OriginalSetup(true)
+    local choice = own and type(own.slots) == "table"
+    if not sure then
+        text = text .. "\n\n" .. L["That copy is from before Keystance kept your two talent specs' bars apart, so it could be your other spec's bars."]
+        if choice then
+            text = text .. " " .. L["This spec's copy was saved %s, maybe after Keystance had changed them."]:format(Saved(own))
+        end
+    elseif ns.SpecCount() == 2 then
+        text = text .. "\n\n" .. L["These are the bars of the talent spec you're using now. Your other spec has its own: switch to it and restore there too."]
+    end
     Dialog("KEYSTANCE_RESTORE", {
         text = "%s",
-        button1 = L["Restore"],
+        button1 = choice and L["First copy"] or L["Restore"],
+        button3 = choice and L["This spec's copy"] or nil,
         button2 = CANCEL or "Cancel",
         OnAccept = function() ns.RestoreOriginal() end,
+        OnAlt = function() ns.RestoreOriginal(true) end,
     })
-    local at = type(c.snapshot) == "table" and type(c.snapshot.at) == "number" and date("%d %b %Y", c.snapshot.at) or "?"
-    local text = L["Put your bars and every keybind back as they were before Keystance (saved %s)?\n\nYou can undo this."]:format(at)
     if ns.SharedKeybinds() then
         text = text .. "\n\n" .. L["Your keybinds are shared by all your characters, so this character gets its own first: the others keep theirs."]
     end

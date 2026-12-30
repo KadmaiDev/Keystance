@@ -1,11 +1,26 @@
 -- Tests: a profile linked to each talent spec (dual spec), applied when the player switches
 -- spec, and its two buttons on the Rules tab.
 ---------------------------------------------------------------------------
+-- Her second spec is unlocked and has been used before, so its own bars are saved already
+-- (the first visit is tested below).
+local function secondSpec(c)
+    wow.specGroups = 2
+    c.specSnapshots = { [2] = { at = 1, slots = {}, nSlots = 0 } }
+end
+
 -- Vespera with Ret and Prot (as rulesLogin), Ret in use, and her second spec unlocked.
 function specLogin()
     local c, ns = rulesLogin()
-    wow.specGroups = 2
+    secondSpec(c)
     return c, ns
+end
+
+-- Lets time pass and every timer run, those started by timers too.
+local function settle()
+    for _ = 1, 6 do
+        wow.clock = (wow.clock or 0) + 2
+        wow.runTimers()
+    end
 end
 
 local function gearItem(id) return "item:" .. id .. ":0:0:0:0:0:0:0:20" end
@@ -51,7 +66,7 @@ end)
 
 test("a spec's profile puts its gear on too, unlike a gear rule", function()
     local c, ns = gearLogin()
-    wow.specGroups = 2
+    secondSpec(c)
     wow.slots[1] = { kind = "spell", id = 647 }
     ns.SaveProfile("Ret")
     ns.SetProfileGear("Ret", { [16] = gearItem(1680) })
@@ -262,11 +277,6 @@ local function learn(id, name)
     wow.fire("SPELLS_CHANGED")
 end
 
--- Lets every timer run, those started by timers too.
-local function settle()
-    for _ = 1, 6 do wow.runTimers() end
-end
-
 test("a spell the new spec learns a moment after the switch goes in its slot, and one Undo takes back both", function()
     local c, ns = mendingLogin()
     wow.switchSpec(2)
@@ -371,7 +381,7 @@ test("a spell group (Blessings) that arrives late goes in its slot too", functio
     table.insert(wow.spellbook[2].spells, { 777, "Prayers", flyout = true })
     wow.fire("SPELLS_CHANGED")
     settle()
-    eq(slotId(5), 777)
+    eq(ns.DescribeSlot(5).t, "flyout"); eq(ns.DescribeSlot(5).id, 777)
 end)
 
 test("a spell learned in combat, or while holding something, waits; nothing is blocked or dropped", function()
@@ -422,6 +432,242 @@ test("coming back to a spec whose profile is already on its bars leaves changes 
     wow.switchSpec(1)
     settle()
     eq(slotId(6), 19834)
+end)
+
+---------------------------------------------------------------------------
+-- The game keeps separate bars for each spec: each has its own backup (Snapshot.lua), and a
+-- change is undone only in the spec it was made in.
+
+-- rulesLogin with both specs' profiles linked, and a second spec never used with Keystance:
+-- its own bars have Blessing of Might in slots 1 and 2.
+local function twoSpecs()
+    local c, ns = rulesLogin()
+    wow.specGroups = 2
+    wow.specBars = { [2] = { [1] = { kind = "spell", id = 19834 }, [2] = { kind = "spell", id = 19834 } } }
+    ns.SetSpecProfile(1, "Ret")
+    ns.SetSpecProfile(2, "Prot")
+    return c, ns
+end
+
+test("the first time in a spec, its own bars are saved, once loaded, before its profile goes on", function()
+    local c, ns = twoSpecs()
+    eq(c.snapshot.group, 1)
+    local first = c.snapshot.slots
+    wow.switchSpec(2)
+    wow.runTimers()
+    eq(slotId(1), 19834, "nothing changes while the bars may still be loading")
+    eq(c.specSnapshots, nil)
+    eq(ns.ApplyState({ slots = {}, binds = {} }, { keys = false }), false, "nor by hand")
+    settle()
+    eq(c.active, "Prot")
+    eq(slotId(1), 647)
+    eq(c.specSnapshots[2].slots[1].id, 19834)
+    eq(c.specSnapshots[2].nSlots, 2)
+    eq(c.snapshot.slots, first, "the first spec's copy is untouched")
+    -- Never replaced afterwards.
+    local own = c.specSnapshots[2]
+    wow.switchSpec(1)
+    settle()
+    wow.switchSpec(2)
+    settle()
+    eq(c.specSnapshots[2], own)
+    eq(c.specSnapshots[1], nil)
+end)
+
+test("Undo is kept to the spec its change was made in", function()
+    local c, ns = twoSpecs()
+    wow.switchSpec(2)
+    settle()
+    eq(ns.UndoLabel(), "applying Prot")
+    slash("")
+    eq(KeystanceFrame.status.undo:IsShown(), true)
+    wow.switchSpec(1) -- the game puts the first spec's bars back: nothing to change
+    settle()
+    eq(slotId(1), 1866)
+    eq(ns.UndoLabel(), nil)
+    eq(KeystanceFrame.status.undo:IsShown(), false)
+    ns.Undo()
+    eq(slotId(1), 1866, "not the other spec's bars")
+    eq(slotId(2), 647)
+    assert(printed():find("applying Prot was in your other talent spec", 1, true), printed())
+    wow.switchSpec(2)
+    settle()
+    ns.Undo()
+    eq(slotId(1), 19834, "back in that spec it works")
+    eq(slotId(2), 19834)
+end)
+
+test("the Undo button goes when the spec changes, even with no profile to put on", function()
+    local c, ns = twoSpecs()
+    c.specs = {}
+    ns.ApplyProfile("Prot")
+    slash("")
+    settle() -- nothing else left that would redraw it
+    eq(KeystanceFrame.status.undo:IsShown(), true)
+    wow.switchSpec(2)
+    settle()
+    eq(KeystanceFrame.status.undo:IsShown(), false)
+end)
+
+test("a change to keys alone can be undone in either spec", function()
+    local c, ns = twoSpecs()
+    ns.SetProfileKey("Ret", "F5")
+    assert(GetBindingAction("F5") ~= "", "bound")
+    c.specs = {}
+    wow.switchSpec(2)
+    settle()
+    assert(ns.UndoLabel(), "offered")
+    ns.Undo()
+    eq(GetBindingAction("F5"), "")
+    eq(slotId(1), 19834, "bars untouched")
+end)
+
+test("an undo record from before the spec was kept still works; a damaged spec is refused", function()
+    local c, ns = twoSpecs()
+    ns.ApplyProfile("Prot")
+    c.lastChange.group = "two"
+    ns.Undo()
+    eq(slotId(1), 647)
+    assert(printed():find("damaged", 1, true), printed())
+    c.lastChange.group = nil
+    ns.Undo()
+    eq(slotId(1), 1866)
+end)
+
+test("Restore original setup puts back each spec's own bars", function()
+    local c, ns = twoSpecs()
+    wow.slots[1] = { kind = "spell", id = 647 } -- changed since the first copy
+    wow.switchSpec(2)
+    settle()
+    eq(slotId(1), 647)
+    ns.ConfirmRestore()
+    assert(wow.popup.text:find("Your other spec has its own", 1, true), wow.popup.text)
+    eq(StaticPopupDialogs.KEYSTANCE_RESTORE.button3, nil)
+    StaticPopupDialogs.KEYSTANCE_RESTORE.OnAccept()
+    eq(slotId(1), 19834); eq(slotId(2), 19834); eq(slotId(3), nil)
+    c.specs = {}
+    wow.switchSpec(1)
+    settle()
+    ns.RestoreOriginal()
+    eq(slotId(1), 1866); eq(slotId(2), 647); eq(slotId(3), 121)
+end)
+
+test("Restore in a spec Keystance never changed leaves its bars as they are", function()
+    local c, ns = twoSpecs()
+    c.specs = {}
+    wow.switchSpec(2)
+    settle()
+    eq(c.specSnapshots, nil)
+    wow.bindings["1"], wow.bindings.F9 = nil, "ACTIONBUTTON1"
+    ns.RestoreOriginal()
+    eq(slotId(1), 19834); eq(slotId(2), 19834)
+    eq(GetBindingAction("1"), "ACTIONBUTTON1", "its keys go back all the same")
+    eq(GetBindingAction("F9"), "")
+end)
+
+test("a second spec with empty bars is saved as empty", function()
+    local c, ns = twoSpecs()
+    wow.specBars = { [2] = {} }
+    wow.switchSpec(2)
+    settle()
+    eq(slotId(1), 647)
+    eq(c.specSnapshots[2].nSlots, 0)
+    ns.RestoreOriginal()
+    eq(next(wow.slots), nil)
+end)
+
+test("logging in on the other spec saves its bars too", function()
+    local c = twoSpecs()
+    local saved, own = KeystanceDB, wow.specBars[2]
+    wow.load(FILES)
+    paladinSetup()
+    wow.specGroups, wow.specGroup, wow.slots = 2, 2, own
+    wow.login(saved)
+    wow.fire("PLAYER_ENTERING_WORLD", true, false)
+    settle()
+    c = KeystanceDB.chars["Vespera Ashward"]
+    eq(c.snapshot.slots[1].id, 1866)
+    eq(c.specSnapshots[2].slots[1].id, 19834)
+end)
+
+-- Logs in again with the save as an older version left it: a snapshot that doesn't say
+-- which spec's bars it holds.
+local function olderSave(specs)
+    twoSpecs()
+    local saved = KeystanceDB
+    saved.chars["Vespera Ashward"].snapshot.group = nil
+    local ns = wow.load(FILES)
+    paladinSetup()
+    wow.bindingSet, wow.specGroups = 2, specs
+    wow.login(saved)
+    wow.fire("PLAYER_ENTERING_WORLD", true, false)
+    settle()
+    return KeystanceDB.chars["Vespera Ashward"], ns
+end
+
+test("an older snapshot is the first spec's if that's the only one unlocked", function()
+    local c, ns = olderSave(1)
+    eq(c.snapshot.group, 1)
+    eq(c.specSnapshots, nil)
+end)
+
+test("an older snapshot with both specs unlocked could be either's: Restore says so and offers both copies", function()
+    local c, ns = olderSave(2)
+    eq(c.snapshot.group, nil, "not guessed")
+    eq(c.specSnapshots[1].slots[1].id, 1866)
+    c.snapshot.slots[1] = { t = "spell", id = 647, name = "Holy Light" } -- tells the two copies apart
+    wow.slots[1] = { kind = "spell", id = 19834 }
+    ns.ConfirmRestore()
+    assert(wow.popup.text:find("could be your other spec's bars", 1, true), wow.popup.text)
+    local dialog = StaticPopupDialogs.KEYSTANCE_RESTORE
+    eq(dialog.button1, "First copy"); eq(dialog.button3, "This spec's copy")
+    dialog.OnAlt()
+    eq(slotId(1), 1866)
+    dialog.OnAccept()
+    eq(slotId(1), 647)
+    -- In the other spec, that spec's bars are saved by the time it asks.
+    wow.specBars = { [2] = { [1] = { kind = "spell", id = 19834 } } }
+    c.specs = {}
+    wow.switchSpec(2)
+    settle()
+    eq(c.specSnapshots[2], nil)
+    ns.ConfirmRestore()
+    eq(StaticPopupDialogs.KEYSTANCE_RESTORE.button3, "This spec's copy")
+    eq(c.specSnapshots[2].slots[1].id, 19834)
+end)
+
+test("a snapshot whose spec is damaged counts as an older one, bars and keys kept", function()
+    twoSpecs()
+    local saved = KeystanceDB
+    local snap = saved.chars["Vespera Ashward"].snapshot
+    snap.group = "two"
+    wow.load(FILES)
+    paladinSetup()
+    wow.login(saved)
+    eq(snap.group, nil)
+    eq(KeystanceDB.chars["Vespera Ashward"].snapshot, snap)
+    eq(snap.slots[1].id, 1866)
+end)
+
+test("a damaged backup of a spec's bars is refused, and kept", function()
+    local c, ns = twoSpecs()
+    c.specSnapshots = "oops"
+    wow.switchSpec(2)
+    settle()
+    local before = slotId(1)
+    ns.RestoreOriginal()
+    eq(slotId(1), before)
+    assert(printed():find("damaged", 1, true), printed())
+    eq(c.specSnapshots, "oops")
+end)
+
+test("Settings says each spec has its own bars, with two of them", function()
+    twoSpecs()
+    slash("")
+    click(tabNamed("Settings"))
+    local text = pageFor("settings").snapshot.text
+    assert(text:find("(6 slots, 5 keys)", 1, true), text)
+    assert(text:find("restore in both", 1, true), text)
 end)
 
 ---------------------------------------------------------------------------
