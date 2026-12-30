@@ -109,16 +109,27 @@ local function Knows(id, book)
     return false
 end
 
+-- The spell to place for a saved one: that very rank, or, not knowing it (the player may
+-- have trained past it), the highest of its name. Nil if the character has neither.
+local function KnownSpell(want, book)
+    if Knows(want.id, book) then return want.id end
+    local ids = book.byName[want.name or ""]
+    return ids and ids[1]
+end
+
+-- True for a spell, or a group of them, the character hasn't learned (yet, or in this
+-- talent spec): it can be placed once it has.
+local function Unlearned(want, book)
+    if want.t == "spell" then return KnownSpell(want, book) == nil end
+    return want.t == "flyout" and book.flyouts[want.id] == nil
+end
+ns.Unlearned = Unlearned
+
 -- Puts the action on the cursor. Returns nil, or a reason it couldn't.
 local function Pickup(want, book)
     if want.t == "spell" then
-        local id = want.id
-        if not Knows(id, book) then
-            -- Not this rank (the player may have trained past it): the highest of that name.
-            local ids = book.byName[want.name or ""]
-            id = ids and ids[1]
-            if not id then return L["%s isn't known"]:format(want.name or ("#" .. tostring(want.id))) end
-        end
+        local id = KnownSpell(want, book)
+        if not id then return L["%s isn't known"]:format(want.name or ("#" .. tostring(want.id))) end
         C_Spell.PickupSpell(id)
     elseif want.t == "macro" then
         -- Saved without saying whose (two of that name existed, or a save from before this was
@@ -148,8 +159,10 @@ local function Describe(want)
 end
 
 -- Makes slots 1-180 (or only those in `only`) match state.slots. Returns how many changed;
--- adds to the list of failures and the set of slots written.
-local function ApplySlots(state, failures, only, written)
+-- adds to the list of failures, the set of slots written, and `unlearned`: the slots left
+-- as they were for want of a spell the character hasn't learned, with what each holds
+-- (false: nothing).
+local function ApplySlots(state, failures, only, written, unlearned)
     local book = ScanBook()
     local changed = 0
     for slot = 1, ns.MANAGED_SLOTS do
@@ -185,6 +198,7 @@ local function ApplySlots(state, failures, only, written)
                 if why then
                     ClearCursor()
                     failures[#failures + 1] = L["slot %d (%s): %s"]:format(slot, Describe(want), why)
+                    if Unlearned(want, book) then unlearned[slot] = have or false end
                 else
                     PlaceAction(slot)
                     ClearCursor() -- placing onto a filled slot puts the old action on the cursor
@@ -326,7 +340,8 @@ end
 -- whole account are never written: with ownKeys the character gets its own keybinds first
 -- (nothing changes on screen, the others keep theirs), else nothing changes and the third
 -- value is "shared". Returns ok, slotsChanged, keysChanged, failures, the set of slots
--- written; ok is false (with a reason) if it didn't start.
+-- written and the slots waiting for a spell (see ApplySlots); ok is false (with a reason) if
+-- it didn't start.
 function ns.ApplyState(state, options)
     options = options or {}
     local ok, why = ns.CanChange(state, options.keys ~= false)
@@ -341,13 +356,13 @@ function ns.ApplyState(state, options)
         if not options.ownKeys then return false, L["your keybinds are shared by all your characters"], "shared" end
         SaveBindings(2) -- this character's own keybinds, a copy of the shared ones (measured)
     end
-    local failures, written = {}, {}
-    local slots = ApplySlots(state, failures, options.only, written)
+    local failures, written, unlearned = {}, {}, {}
+    local slots = ApplySlots(state, failures, options.only, written, unlearned)
     for _, w in ipairs(writes) do
         if w[2] then SetBinding(w[1], w[2]) else SetBinding(w[1]) end
     end
     if #writes > 0 then SaveBindings(GetCurrentBindingSet()) end
-    return true, slots, #writes, failures, written
+    return true, slots, #writes, failures, written, unlearned
 end
 
 -- How many slots and keys applying the state would change (for the preview). A damaged

@@ -88,8 +88,10 @@ function M.load(files)
     -- Dual spec (Forever's talent window reads it this way: Blizzard_PlayerSpells, Camelot
     -- ClassTalentsFrame). M.specGroup is the talent group in use (nil = 1, the primary) and
     -- M.specGroups how many the character has (nil = 1: the second isn't unlocked yet).
-    -- wow.switchSpec(group) changes it as the game reports it. Not yet measured in game.
-    M.specGroup, M.specGroups = nil, nil
+    -- wow.switchSpec(group) changes it as the game reports it. The game keeps action bars for
+    -- each spec and swaps them itself (seen in a saved file, 2026-12-19): a test that sets
+    -- M.specBars = { [group] = slots } gets that. Event timing isn't measured.
+    M.specGroup, M.specGroups, M.specBars = nil, nil, nil
     GetNumSpecGroups = function() return M.specGroups or 1 end
     C_SpecializationInfo = {
         GetActiveSpecGroup = function() return M.specGroup or 1 end,
@@ -896,6 +898,10 @@ function M.switchSpec(group)
     local before = M.specGroup or 1
     M.specGroups = 2
     M.specGroup = group
+    if M.specBars and group ~= before then
+        M.specBars[before] = M.slots
+        M.slots = M.specBars[group] or {}
+    end
     M.fire("ACTIVE_TALENT_GROUP_CHANGED", group, before)
 end
 

@@ -254,21 +254,24 @@ end
 -- options.gearChanged says gear is going on too, options.gearBefore is the gear it
 -- replaces and options.gearHomes where the items it puts into empty slots came from;
 -- options.profileBinds and options.keySlots what else it changed (see Record); all kept for
--- Undo.
+-- Undo. `onDone` gets the slots left waiting for a spell (Apply.lua) and the undo record, if
+-- one was made.
 local function Change(state, options, done, undo, onDone)
     local c = Char()
     local before = ns.CurrentState()
-    local ok, slots, keys, failures, written = ns.ApplyState(state, options)
+    local ok, slots, keys, failures, written, unlearned = ns.ApplyState(state, options)
     if not ok then
         Print(L["Nothing changed: %s."]:format(slots))
         return false
     end
+    local record
     if slots + keys > 0 or options.gearChanged or options.keySlots then
-        c.lastChange = Record(before, undo, { gear = options.gearBefore, homes = options.gearHomes,
+        record = Record(before, undo, { gear = options.gearBefore, homes = options.gearHomes,
             profileBinds = options.profileBinds, keySlots = options.keySlots, written = written })
+        c.lastChange = record
         if ns.StatusStale then ns.StatusStale() end
     end
-    if onDone then onDone() end
+    if onDone then onDone(unlearned, record) end
     Report(done, slots, keys, failures)
     ns.ProfilesChanged()
     return true
@@ -295,6 +298,75 @@ local function ChangesSharedKeys(p)
     local _, keyChanges = ns.CountChanges(p, "bars")
     return keyChanges > 0
 end
+
+---------------------------------------------------------------------------
+-- Spells the profile in use has that the character hasn't learned yet: their slots were left
+-- as they were, and each gets its spell once it's learned (a talent's spell can arrive a
+-- moment after a spec switch). Only until another profile or spec is in use, or a /reload,
+-- and never over something the player has put there meanwhile.
+---------------------------------------------------------------------------
+local LOOK_WAIT = 1 -- for the spellbook to settle after a spell is learned
+-- { p = the profile, group = the talent spec, slots = { [slot] = what it held, or false },
+-- record = the undo record of applying it, if it changed anything }
+local waiting
+local lookScheduled = false
+local PlaceLearned
+
+local function Look()
+    lookScheduled = false
+    if waiting then ns.OutOfCombat("learned", PlaceLearned) end
+end
+local function LookSoon()
+    if not waiting or lookScheduled then return end
+    lookScheduled = true
+    C_Timer.After(LOOK_WAIT, Look)
+end
+
+PlaceLearned = function()
+    local c, w = Char(), waiting
+    if not w then return end
+    -- Another profile, an undo, or the other talent spec, whose bars are its own.
+    if c.profiles[c.active or ""] ~= w.p or ns.ActiveSpecGroup() ~= w.group then
+        waiting = nil
+        return
+    end
+    if GetCursorInfo() then return LookSoon() end -- placing would drop what the player holds
+    local book = ns.ScanBook()
+    local learned, names = {}, {}
+    for slot, held in pairs(w.slots) do
+        local want, have = w.p.slots[slot], ns.DescribeSlot(slot)
+        if not want or ns.SameAction(want, have) or not ns.SameAction(held or nil, have) then
+            w.slots[slot] = nil -- there already, or the player has changed the slot
+        elseif not ns.Unlearned(want, book) then
+            learned[slot], w.slots[slot] = true, nil
+            names[#names + 1] = want.name or tostring(want.id)
+        end
+    end
+    if not next(w.slots) then waiting = nil end
+    if #names == 0 then return end
+    local before = ns.CurrentState()
+    local ok, slots, keys, failures, written = ns.ApplyState(w.p, { keys = false, only = learned })
+    if not ok then return end
+    table.sort(names)
+    if w.record and c.lastChange == w.record then
+        -- Part of the switch: one Undo takes back both.
+        for slot in pairs(written) do w.record.only[slot] = true end
+    elseif slots > 0 then
+        ns.RecordChange(before, L["placing %s"]:format(table.concat(names, ", ")), { written = written })
+    end
+    Report(L["Learned and put in place: %s"]:format(table.concat(names, ", ")), slots, keys, failures)
+    ns.ProfilesChanged()
+end
+
+local function WaitForSpells(p, unlearned, record)
+    waiting = nil
+    if not next(unlearned) then return end
+    waiting = { p = p, group = ns.ActiveSpecGroup(), slots = unlearned, record = record }
+    LookSoon() -- it may have been learned already, with no event to come
+end
+
+ns.On("SPELLS_CHANGED", function() LookSoon() end)
+ns.On("LEARNED_SPELL_IN_SKILL_LINE", function() LookSoon() end)
 
 -- Applies a profile, now or after combat: its gear first, then bars and keys. keys = false
 -- leaves keys alone ("bars only"); noGear leaves gear alone (a rule switching because the
@@ -327,9 +399,14 @@ function ns.ApplyProfile(name, keys, ownFirst, noGear)
         end
         local gearBefore, gearChanged, gearHomes
         if not noGear then gearBefore, gearChanged, gearHomes = ns.StartProfileGear(p) end
-        Change(p, { keys = keys ~= false, scope = "bars", gearBefore = gearBefore, gearChanged = gearChanged,
+        local done = Change(p, { keys = keys ~= false, scope = "bars", gearBefore = gearBefore, gearChanged = gearChanged,
             gearHomes = gearHomes, ownKeys = ownFirst },
-            L["%s applied"]:format(key), L["applying %s"]:format(key), function() c.active = key end)
+            L["%s applied"]:format(key), L["applying %s"]:format(key), function(unlearned, record)
+                c.active = key
+                ns.activeGroup = ns.ActiveSpecGroup()
+                WaitForSpells(p, unlearned, record)
+            end)
+        if done and waiting then Print(L["Spells you haven't learned yet go in their slots as soon as you learn them."]) end
     end)
     if not now then
         -- Shown on the profile switcher until combat ends (another click changes or cancels it).

@@ -237,7 +237,9 @@ ns.GearSetFinished = GearChanged
 -- Forever has dual spec: two talent groups, the second unlocked later, read as its own
 -- talent window reads them (Blizzard_PlayerSpells, Camelot ClassTalentsFrame):
 -- C_SpecializationInfo.GetActiveSpecGroup() is 1 or 2 and GetNumSpecGroups() how many the
--- character has. Every call is guarded: none of this has been measured in game yet.
+-- character has. Every call is guarded. The game keeps separate action bars for each spec
+-- and swaps them itself (seen in a saved file from the live game, 2026-12-19); when the new
+-- spec's spells arrive isn't measured.
 local SPECS = 2
 local SPEC_WAIT = 0.5 -- for the new spec's spells to be in the spellbook before bars are filled
 
@@ -310,7 +312,9 @@ end
 -- so each only asks for a look, half a second later, at the group now in use. A switch is
 -- that group differing from the last one seen, or the game's own event naming it as new
 -- (so an early wrong reading can't hide a switch). Like the gear rules, it acts only on the
--- change: a profile picked by hand afterwards stays until the next spec switch.
+-- change: a profile picked by hand afterwards stays until the next spec switch. A profile
+-- already in use is applied too if it was put on the other spec's bars (one profile can be
+-- both specs'). ns.activeGroup is the spec it was put on; at login, the one in use.
 local specSeen, specHint, specScheduled
 
 local function CheckSpec()
@@ -326,7 +330,7 @@ local function CheckSpec()
     local c = Char()
     if not (c and ns.AutoOn()) then return end
     local want = ns.SpecProfile(group)
-    if not want or want == c.active then return end
+    if not want or (want == c.active and ns.activeGroup == group) then return end
     if ns.pendingProfile then return end -- the player's own queued switch comes first
     if ns.AskFirst() then return AskSwitch(ns.SpecName(group), want, true) end
     ns.Notify(L["%s: switching to %s."]:format(ns.SpecName(group), want))
@@ -349,7 +353,10 @@ ns.On("ACTIVE_COMBAT_CONFIG_CHANGED", function() SpecEvent() end)
 ns.On("PLAYER_TALENT_UPDATE", function() SpecEvent() end)
 -- The spec in use at login, to tell a later change from.
 ns.On("PLAYER_ENTERING_WORLD", function()
-    if specSeen == nil then specSeen = ns.ActiveSpecGroup() end
+    if specSeen == nil then
+        specSeen = ns.ActiveSpecGroup()
+        ns.activeGroup = specSeen
+    end
 end)
 
 ns.AddCommand("spec", function(arg)

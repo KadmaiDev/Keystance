@@ -244,6 +244,187 @@ test("/kst spec shows and sets the links", function()
 end)
 
 ---------------------------------------------------------------------------
+-- Spells the character hasn't learned when a profile goes on (Profiles.lua): each goes in
+-- its slot once it's learned.
+local MENDING = 401859
+
+-- specLogin, with Prayer of Mending in slot 4 of Prot, the secondary spec's profile, and
+-- the character not knowing it. Slot 4 is empty.
+local function mendingLogin()
+    local c, ns = specLogin()
+    c.profiles.Prot.slots[4] = { t = "spell", id = MENDING, name = "Prayer of Mending", rank = "Rank 1" }
+    ns.SetSpecProfile(2, "Prot")
+    return c, ns
+end
+
+local function learn(id, name)
+    table.insert(wow.spellbook[2].spells, { id, name, "Rank 1" })
+    wow.fire("SPELLS_CHANGED")
+end
+
+-- Lets every timer run, those started by timers too.
+local function settle()
+    for _ = 1, 6 do wow.runTimers() end
+end
+
+test("a spell the new spec learns a moment after the switch goes in its slot, and one Undo takes back both", function()
+    local c, ns = mendingLogin()
+    wow.switchSpec(2)
+    settle()
+    eq(c.active, "Prot")
+    eq(slotId(1), 647)
+    eq(slotId(4), nil, "not learned yet")
+    assert(printed():find("go in their slots as soon as you learn them", 1, true), printed())
+    learn(MENDING, "Prayer of Mending")
+    settle()
+    eq(slotId(4), MENDING)
+    assert(printed():find("Learned and put in place: Prayer of Mending", 1, true), printed())
+    eq(ns.UndoLabel(), "applying Prot")
+    ns.Undo()
+    eq(slotId(4), nil)
+    eq(slotId(1), 1866)
+end)
+
+test("a spell learned with no event to say so is still found shortly after the switch", function()
+    local c, ns = mendingLogin()
+    wow.switchSpec(2)
+    wow.runTimers() -- the profile goes on
+    eq(slotId(4), nil)
+    table.insert(wow.spellbook[2].spells, { MENDING, "Prayer of Mending", "Rank 1" })
+    settle()
+    eq(slotId(4), MENDING)
+end)
+
+test("a learned spell never goes over what the player has put in the slot since", function()
+    local c, ns = mendingLogin()
+    wow.switchSpec(2)
+    settle()
+    wow.slots[4] = { kind = "spell", id = 19834 }
+    learn(MENDING, "Prayer of Mending")
+    settle()
+    eq(slotId(4), 19834)
+end)
+
+test("what a slot held when the profile went on gives way to its spell", function()
+    local c, ns = mendingLogin()
+    wow.slots[4] = { kind = "spell", id = 19834 }
+    wow.switchSpec(2)
+    settle()
+    eq(slotId(4), 19834, "left as it was")
+    learn(MENDING, "Prayer of Mending")
+    settle()
+    eq(slotId(4), MENDING)
+    ns.Undo()
+    eq(slotId(4), 19834)
+end)
+
+test("placing a learned spell on its own can be undone on its own", function()
+    local c, ns = mendingLogin()
+    ns.ApplyProfile("Prot")
+    settle()
+    ns.ApplyProfile("Prot") -- nothing left to change but the spell still missing
+    c.lastChange = nil
+    learn(MENDING, "Prayer of Mending")
+    settle()
+    eq(slotId(4), MENDING)
+    eq(ns.UndoLabel(), "placing Prayer of Mending")
+    ns.Undo()
+    eq(slotId(4), nil)
+    eq(slotId(1), 647, "the profile stays")
+end)
+
+test("after another profile or an Undo, a learned spell is left to the player", function()
+    local c, ns = mendingLogin()
+    ns.ApplyProfile("Prot")
+    ns.ApplyProfile("Ret")
+    learn(MENDING, "Prayer of Mending")
+    settle()
+    eq(slotId(4), nil, "Ret has nothing there")
+    table.remove(wow.spellbook[2].spells)
+    ns.ApplyProfile("Prot")
+    ns.Undo()
+    learn(MENDING, "Prayer of Mending")
+    settle()
+    eq(slotId(4), nil, "undone")
+end)
+
+test("a learned spell isn't put on the other spec's bars", function()
+    local c, ns = mendingLogin()
+    wow.specBars = { [2] = {} }
+    wow.switchSpec(2)
+    settle()
+    eq(c.active, "Prot")
+    wow.switchSpec(1) -- no profile linked: Prot is still the one in use, on the other bars
+    learn(MENDING, "Prayer of Mending")
+    settle()
+    eq(slotId(1), 1866, "the first spec's own bars")
+    eq(slotId(4), nil)
+end)
+
+test("a spell group (Blessings) that arrives late goes in its slot too", function()
+    local c, ns = specLogin()
+    c.profiles.Prot.slots[5] = { t = "flyout", id = 777, name = "Prayers" }
+    ns.SetSpecProfile(2, "Prot")
+    wow.switchSpec(2)
+    settle()
+    eq(slotId(5), nil)
+    table.insert(wow.spellbook[2].spells, { 777, "Prayers", flyout = true })
+    wow.fire("SPELLS_CHANGED")
+    settle()
+    eq(slotId(5), 777)
+end)
+
+test("a spell learned in combat, or while holding something, waits; nothing is blocked or dropped", function()
+    local c, ns = mendingLogin()
+    wow.switchSpec(2)
+    settle()
+    wow.enterCombat()
+    learn(MENDING, "Prayer of Mending")
+    settle()
+    eq(slotId(4), nil)
+    eq(#wow.blocked, 0)
+    wow.cursor = { "spell", 1, "spell", 19834 }
+    wow.leaveCombat()
+    settle()
+    eq(slotId(4), nil)
+    assert(wow.cursor, "still held")
+    wow.cursor = nil
+    settle()
+    eq(slotId(4), MENDING)
+end)
+
+test("with nothing waiting, spellbook changes cost nothing", function()
+    local c, ns = specLogin()
+    ns.ApplyProfile("Prot")
+    settle()
+    wow.fire("SPELLS_CHANGED")
+    eq(#wow.timers, 0)
+end)
+
+test("one profile for both specs goes on at each switch: the game swaps the bars under it", function()
+    local c, ns = specLogin()
+    wow.specBars = { [2] = { [1] = { kind = "spell", id = 19834 } } }
+    ns.SetSpecProfile(1, "Ret")
+    ns.SetSpecProfile(2, "Ret")
+    wow.switchSpec(2)
+    eq(slotId(1), 19834, "the second spec's own bars")
+    settle()
+    eq(slotId(1), 1866, "Ret's")
+end)
+
+test("coming back to a spec whose profile is already on its bars leaves changes made since", function()
+    local c, ns = specLogin()
+    wow.specBars = { [2] = {} }
+    ns.SetSpecProfile(1, "Ret")
+    wow.slots[6] = { kind = "spell", id = 19834 } -- added by hand, not saved
+    wow.switchSpec(2)
+    settle()
+    wow.switchSpec(1)
+    settle()
+    eq(slotId(6), 19834)
+end)
+
+---------------------------------------------------------------------------
 -- The Rules tab
 test("the Rules tab has a button per spec that steps through the profiles and back to none", function()
     local c, ns = specLogin()

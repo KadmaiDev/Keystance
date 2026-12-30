@@ -16,7 +16,7 @@ Save your action bars and the keys of their buttons as a profile, and apply it l
 
 - Click a profile, press its own key (set it from the profile's row), step through them with a "next profile" key, or use the profile switcher: a small bar you can place anywhere on screen. A switch you ask for in combat waits until combat ends.
 - **Rules** switch profile automatically when you equip a shield, a two-handed weapon, a particular item, or a gear set (the game's own equipment sets or ItemRack's). You can ask to be asked first. A rule that can't work (ItemRack turned off, say) shows in red and is skipped.
-- **Talent specs:** give your primary and your secondary spec a profile each (two buttons at the top of the Rules tab), and switching spec applies it: bars, keys and gear.
+- **Talent specs:** give your primary and your secondary spec a profile each (two buttons at the top of the Rules tab), and switching spec applies it: bars, keys and gear. A spell that spec hasn't learned yet goes in its slot as soon as it has.
 
 ![The Rules tab: rules for sets, a shield and a two-hander, two ItemRack rules shown in red while ItemRack is off](media/rules.png)
 
